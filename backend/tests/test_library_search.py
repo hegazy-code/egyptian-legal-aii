@@ -64,8 +64,12 @@ def test_reviewed_amendment_import_is_idempotent_and_matches_arabic_question():
         results = search_verified_library(
             db, "هل بدأ تطبيق قانون الإجراءات الجنائية رقم ١٧٤ لسنة ٢٠٢٥ ومتى يسري؟",
         )
+        assert len(results) == 1
         assert "1 أكتوبر 2027" in results[0]["text"]
         assert "1 أكتوبر 2026" in results[0]["text"]
         assert results[0]["page_start"] is None
         assert results[0]["source_url"].startswith("https://www.alamiria.com/")
         assert search_verified_library(db, "كيف أحسب نفقة الطفل؟") == []
+        labor = search_verified_library(db, "متى بدأ سريان قانون العمل رقم 14 لسنة 2025؟")
+        assert len(labor) == 1
+        assert labor[0]["page_start"] == 5
