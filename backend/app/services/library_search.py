@@ -58,6 +58,15 @@ def search_verified_library(db: Session, query: str, limit: int = 10) -> list[di
 
         )
     )
+    law_references = re.findall(r"(?:رقم\s+)?\b([0-9]+)\s+لسن[هة]\s+([0-9]{4})\b", query)
+    if law_references:
+        # A shared year or generic wording should not cite a different law.
+        reviewed = reviewed.filter(or_(*(
+            or_(title.ilike(f"% {number} لسنة {year}%"),
+                body.ilike(f"% {number} لسنة {year}%"))
+            for number, year in law_references
+        )))
+
     reference = re.search(r"(?:المادة|مادة)\s*([0-9]+)\b", query)
     matches = []
     if reference and re.search(r"المدني|مدني|131\s+لسنة\s+1948", query):
