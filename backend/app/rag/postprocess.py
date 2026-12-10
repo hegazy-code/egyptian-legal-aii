@@ -79,10 +79,14 @@ def finalize_answer(answer: Dict[str, Any], reviewed_texts: List[str]) -> Dict[s
         if not isinstance(value, str):
             answer[key] = ""
             continue
-        sentences = re.split(r"(?<=[.!؟?])\s+|\n+", _clean(value))
-        retained = [s for s in sentences if _duration_keys(s) <= reviewed_durations]
-        omitted_deadline |= len(retained) != len(sentences)
-        answer[key] = "\n".join(retained)
+        paragraphs = []
+        for paragraph in re.split(r"\n\s*\n", _clean(value)):
+            sentences = re.split(r"(?<=[.!؟?])\s+", paragraph)
+            retained = [s for s in sentences if _duration_keys(s) <= reviewed_durations]
+            omitted_deadline |= len(retained) != len(sentences)
+            if retained:
+                paragraphs.append(" ".join(retained))
+        answer[key] = "\n\n".join(paragraphs)
     answer["preliminaryApplication"] = _two_sentences(answer["preliminaryApplication"])
     for key in ("missingInformation", "possibleProcedures"):
         items = answer.get(key)

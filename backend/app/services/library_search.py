@@ -98,6 +98,7 @@ def search_verified_library(
             "page_start": chunk.page_start,
             "page_end": chunk.page_end,
             "text": chunk.text,
+            "extraction_method": chunk.extraction_method,
             "article_number": asset.external_file_id.rsplit("-", 1)[-1]
                 if asset.provider == "official"
                 and asset.external_file_id.startswith(("egypt-civil-131-1948-article-", "egypt-labor-14-2025-article-", "egypt-ip-82-2002-article-"))

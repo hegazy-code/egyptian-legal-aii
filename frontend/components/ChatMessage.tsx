@@ -13,6 +13,12 @@ function hasSource(c: Cite) {
     Boolean(c.sourceUrl?.startsWith("https://")) && !String(c.articleNumber ?? "").startsWith("~");
 }
 
+const TEXT_LABEL = {
+  transcription: "النص القانوني",
+  summary: "ملخص من المصدر",
+  excerpt: "مقتطف من المصدر",
+};
+
 function Citation({ c }: { c: Cite }) {
   return (
     <div className="border-r-4 border-seal bg-paper-deep px-7 py-6">
@@ -21,7 +27,14 @@ function Citation({ c }: { c: Cite }) {
           {c.lawName}{c.articleNumber ? ` — مادة ${String(c.articleNumber).replace(/^~/, "")}` : ""}
         </span>
       </div>
-      {c.excerpt && <p className="font-legal text-2xl leading-[2]">{c.excerpt}</p>}
+      {c.excerpt && (
+        <>
+          <p className="mb-2 text-xs font-semibold text-muted">
+            {TEXT_LABEL[c.textType ?? "excerpt"]}
+          </p>
+          <p className="whitespace-pre-wrap font-legal text-xl leading-[2]">{c.excerpt}</p>
+        </>
+      )}
       {c.sourceUrl && (
         <a href={c.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13px] text-seal underline">
           المصدر
@@ -35,6 +48,7 @@ export default function ChatMessage({ turn, pending }: { turn: ChatTurn; pending
   const { question, answer, error } = turn;
   const legalTexts = answer?.relevantLegalTexts.filter(hasSource) ?? [];
   const sources = answer?.answerSources.filter(hasSource) ?? [];
+  const showExplanation = answer?.explanation && !legalTexts.some((item) => item.excerpt === answer.explanation);
 
   return (
     <article className="space-y-8">
@@ -74,7 +88,7 @@ export default function ChatMessage({ turn, pending }: { turn: ChatTurn; pending
             </section>
           )}
 
-          {answer.explanation && (
+          {showExplanation && (
             <section>
               <Label n="٣">الشرح</Label>
               <p className="whitespace-pre-line leading-[2]">{answer.explanation}</p>
@@ -90,7 +104,12 @@ export default function ChatMessage({ turn, pending }: { turn: ChatTurn; pending
                     <span className="w-11 shrink-0 font-legal text-4xl font-bold leading-none text-seal">
                       {(i + 1).toLocaleString("ar-EG")}
                     </span>
-                    <span className="whitespace-pre-line text-lg">{p}</span>
+                    <div className="min-w-0">
+                      <p className="text-lg font-semibold">{p.split("\n", 1)[0]}</p>
+                      {p.includes("\n") && (
+                        <p className="mt-2 whitespace-pre-line leading-8 text-muted">{p.slice(p.indexOf("\n") + 1)}</p>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ol>
@@ -115,9 +134,6 @@ export default function ChatMessage({ turn, pending }: { turn: ChatTurn; pending
                     <a href={s.sourceUrl ?? undefined} target="_blank" rel="noreferrer" className="text-seal underline">
                       {s.lawName}{s.articleNumber ? ` — مادة ${s.articleNumber}` : ""}
                     </a>
-                    {s.basis === "reviewed_library" && s.excerpt && (
-                      <p className="mt-1 text-sm text-muted">{s.excerpt}</p>
-                    )}
                   </li>
                 ))}
               </ul>
