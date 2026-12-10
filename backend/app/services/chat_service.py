@@ -118,17 +118,16 @@ class ChatService:
             try:
                 raw = generate_answer(question, search_results, analysis, history, reviewed_library_context=reviewed_library_context)
                 answer_dict = answer_builder.parse_gemini_answer(raw)
-                answer_dict = finalize_answer(answer_dict, search_results)
+                answer_dict = finalize_answer(answer_dict, [item["text"] for item in excerpts])
             except GeminiUnavailableError as exc:
                 logger.warning("Chat: Gemini unavailable, using fallback answer: %s", exc)
                 answer_dict = answer_builder.build_fallback_answer(
                     question=question,
                     analysis=analysis,
-                    context_results=search_results,
                     note=(
-                        "ملخص من المصادر الرسمية المراجعة:\n\n"
+                        "النص المتاح في المكتبة:\n\n"
                         + "\n\n".join(item["text"][:600] for item in excerpts)
-                        if excerpts else "تعذّر توليد شرح آلي، ولم نعثر على مقتطفات مراجعة تكفي لهذا السؤال."
+                        if excerpts else "محتاجين نحدد تفاصيل الواقعة عشان نوصل للنص اللي ينطبق عليها."
                     ),
                 )
 
@@ -181,12 +180,7 @@ class ChatService:
                 if item["article_number"]:
                     verified_texts.append(citation)
 
-        if verified_texts:
-            authoritative_ids = {source["id"] for source in verified_texts}
-            answer_dict["relevantLegalTexts"] = verified_texts + [
-                source for source in (answer_dict.get("relevantLegalTexts") or [])
-                if source.get("id") not in authoritative_ids
-            ]
+        answer_dict["relevantLegalTexts"] = verified_texts
 
         # Store structured answer as JSON string in the DB for history retrieval.
         answer_json = json.dumps(answer_dict, ensure_ascii=False)

@@ -1,9 +1,8 @@
 """Law-aware reranking, citation verification and deadline flagging."""
 import re
+from app.utils.arabic import simple_normalize
 from typing import Any, Dict, List
 
-_AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-_STOP = {"رقم", "لسنة", "لسنه", "قانون", "القانون", "مادة", "المادة"}
 
 _RULES = [
     (r"فصل|عامل|موظف|صاحب العمل|مرتب|راتب|اجاز|إجاز|نهاية الخدمة|مستحقات|إنذار|انذار|عقد عمل|تأمينات|استقال", ["العمل"]),
@@ -18,12 +17,9 @@ _RULES = [
 ]
 
 _ART_REF = re.compile(r"(?:المادة|مادة)\s*[\d٠-٩]+")
-_ART_TITLE = re.compile(r"المادة\s*(.+?)\s*[-–—]\s")
 _DEADLINE = re.compile(r"([\d٠-٩]+)\s*(يوماً|يوما|يوم|أيام|ايام|شهراً|شهرا|شهر|أشهر|اشهر|شهور|سنة|سنوات|سنين|ساعة|ساعات)")
 _STRAY = re.compile(r"(?<=[\u0600-\u06FF])[A-Za-z\u0400-\u04FF]+|[A-Za-z\u0400-\u04FF]+(?=[\u0600-\u06FF])")
 _TYPOS = {"القحمة": "المحكمة", "المحكة": "المحكمة"}
-_WARN = " (⚠ الميعاد غير موثّق من قاعدة النصوص — تحقق منه قبل الاعتماد عليه)"
-_NOTE = "\n\nتنبيه: المواعيد والجهات التي لم يرد لها نص في قاعدة النصوص مأخوذة من المعرفة العامة وتحتاج إلى تحقق قبل الاعتماد عليها."
 
 
 def rerank_for_question(results, question, limit=8):
@@ -48,19 +44,6 @@ def rerank_for_question(results, question, limit=8):
     return ordered[:limit]
 
 
-def _num(s):
-    t = str(s or "").translate(_AR_DIGITS)
-    t = re.sub(r"^\s*(?:ال)?مادة\s*", "", t)
-    t = re.sub(r"[\u064B-\u0652~]", "", t)
-    t = re.sub(r"مكرر[ا]?", "مكرر", t)
-    t = re.sub(r"(أولا|ثانيا|ثالثا|رابعا)", lambda m: m.group(1) + "ً", t)
-    return re.sub(r"\s+", " ", t).strip()
-
-
-def _words(s):
-    return set(re.findall(r"[\u0600-\u06FF]{3,}", s or "")) - _STOP
-
-
 def _clean(t):
     if not isinstance(t, str):
         return t
@@ -78,58 +61,37 @@ def _two_sentences(t):
     return parts[0] if len(out) > 330 and len(parts[0]) > 40 else out
 
 
-def finalize_answer(answer: Dict[str, Any], results: List[Any]) -> Dict[str, Any]:
-    try:
-        index = []
-        for r in results:
-            title = getattr(r, "title", "") or ""
-            m = _ART_TITLE.search(title)
-            if m:
-                index.append((_num(m.group(1)), title, getattr(r, "snippet", "") or "", m.group(1).startswith("~")))
-        corpus = " ".join((getattr(r, "title", "") or "") + " " + (getattr(r, "snippet", "") or "") for r in results).translate(_AR_DIGITS)
+def _duration_keys(text: str) -> set[tuple[str, str]]:
+    return {
+        (match.group(1), match.group(2)[:2])
+        for match in _DEADLINE.finditer(simple_normalize(text or ""))
+    }
 
-        for key in ("relevantLegalTexts", "answerSources"):
-            fixed = []
-            for c in answer.get(key) or []:
-                if not isinstance(c, dict):
-                    continue
-                num = _num(c.get("articleNumber"))
-                hit = next((e for e in index if e[0] == num and (_words(c.get("lawName")) & _words(e[1]))), None)
-                # Legacy retrieval has no authoritative URL or version identity.
-                # Reviewed citations are added separately from the catalog.
-                c["status"] = "unverified"
-                c["basis"] = "ai_inference"
-                c["sourceUrl"] = None
-                c["excerpt"] = hit[2][:600] if hit and key == "relevantLegalTexts" else None
-                fixed.append(c)
-            answer[key] = fixed
 
-        for k in ("understandingOfQuestion", "explanation", "preliminaryApplication"):
-            answer[k] = _clean(answer.get(k))
-        answer["preliminaryApplication"] = _two_sentences(answer.get("preliminaryApplication"))
-        for k in ("missingInformation", "possibleProcedures"):
-            answer[k] = [_clean(x) for x in (answer.get(k) or [])]
-
-        def unverified(text):
-            for m in _DEADLINE.finditer(text or ""):
-                n = m.group(1).translate(_AR_DIGITS)
-                if not re.search(re.escape(n) + r"\s*" + re.escape(m.group(2)[:2]), corpus):
-                    return True
-            return False
-
-        flagged = False
-        steps = []
-        for s in answer.get("possibleProcedures") or []:
-            if isinstance(s, str) and "غير موثّق" not in s and unverified(s):
-                s += _WARN
-                flagged = True
-            steps.append(s)
-        answer["possibleProcedures"] = steps
-        ex = answer.get("explanation") or ""
-        if (unverified(ex) or flagged) and "تنبيه: المواعيد" not in ex:
-            answer["explanation"] = ex + _NOTE
-    except Exception:
-        pass
+def finalize_answer(answer: Dict[str, Any], reviewed_texts: List[str]) -> Dict[str, Any]:
+    # Only the application can attach source records from its legal database.
+    answer["relevantLegalTexts"] = []
+    answer["answerSources"] = []
+    reviewed_durations = _duration_keys(" ".join(reviewed_texts))
+    omitted_deadline = False
+    for key in ("understandingOfQuestion", "explanation", "preliminaryApplication"):
+        value = answer.get(key)
+        if not isinstance(value, str):
+            answer[key] = ""
+            continue
+        sentences = re.split(r"(?<=[.!؟?])\s+|\n+", _clean(value))
+        retained = [s for s in sentences if _duration_keys(s) <= reviewed_durations]
+        omitted_deadline |= len(retained) != len(sentences)
+        answer[key] = "\n".join(retained)
+    answer["preliminaryApplication"] = _two_sentences(answer["preliminaryApplication"])
+    for key in ("missingInformation", "possibleProcedures"):
+        items = answer.get(key)
+        items = items if isinstance(items, list) else []
+        retained = [_clean(s) for s in items if isinstance(s, str) and _duration_keys(s) <= reviewed_durations]
+        omitted_deadline |= len(retained) != len(items)
+        answer[key] = retained
+    if omitted_deadline:
+        answer["missingInformation"].append("لو سؤالك عن ميعاد إجراء، اذكر نوعه وتاريخ الإعلان أو استلام الورقة.")
     return answer
 
 

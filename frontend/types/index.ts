@@ -10,7 +10,7 @@
  */
 
 /** Whether a legal text is currently in force or has been repealed/amended. */
-export type SourceStatus = "current" | "historical";
+export type SourceStatus = "current" | "historical" | "verified" | "unverified";
 
 /**
  * Whether a piece of the answer is a direct quote/citation of a legal text,

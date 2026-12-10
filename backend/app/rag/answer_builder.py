@@ -9,8 +9,6 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from app.schemas.legal import SearchResultItem
-
 logger = logging.getLogger(__name__)
 
 _DISCLAIMER = (
@@ -60,7 +58,6 @@ def parse_gemini_answer(raw_response: str) -> Dict[str, Any]:
 def build_fallback_answer(
     question: str,
     analysis: Optional[Dict[str, Any]],
-    context_results: List[SearchResultItem],
     note: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
@@ -72,19 +69,6 @@ def build_fallback_answer(
     legal_area = analysis.get("legal_area", "غير محدد")
     missing_info: List[str] = analysis.get("missing_info") or []
 
-    answer_sources = [
-        {
-            "id": r.id or "",
-            "lawName": r.title or "",
-            "articleNumber": None,
-            "kind": "other",
-            "status": "current",
-            "excerpt": (r.snippet or "")[:300],
-            "basis": "ai_inference",
-        }
-        for r in context_results
-    ]
-
     return {
         "understandingOfQuestion": question or "لم يتم استلام سؤال واضح.",
         "legalDomain": legal_area,
@@ -94,7 +78,7 @@ def build_fallback_answer(
             or "خدمة الذكاء الاصطناعي غير متاحة حالياً. يرجى إعادة المحاولة لاحقاً."
         ),
         "preliminaryApplication": (
-            "لا يمكن تقديم تطبيق مبدئي موثوق دون نصوص قانونية مسترجعة كافية."
+            "النتيجة بتتحدد حسب تفاصيل الواقعة والنص اللي ينطبق عليها."
         ),
         "missingInformation": (
             missing_info if missing_info else ["يرجى تزويدنا بمزيد من تفاصيل الواقعة."]
@@ -102,6 +86,6 @@ def build_fallback_answer(
         "possibleProcedures": [
             "يُنصح باستشارة محامٍ مختص لتحديد الإجراءات القانونية المناسبة لحالتك."
         ],
-        "answerSources": answer_sources,
+        "answerSources": [],
         "disclaimer": _DISCLAIMER,
     }
