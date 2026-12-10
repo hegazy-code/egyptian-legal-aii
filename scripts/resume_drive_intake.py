@@ -1,7 +1,7 @@
 """Apply a batch of authorized Drive downloads to a recovered staging catalog.
 
 Run with the staging SQLite path and feed JSON objects with id and base64
-content, one per line. Successfully handled rows are committed individually.
+content or a local file path, one per line. Rows are committed individually.
 """
 import argparse
 import base64
@@ -97,12 +97,15 @@ def document_pages(raw, mime):
         raise ValueError("Unsupported format")
 
 
-def ingest(connection, asset, encoded, fingerprints):
+def ingest(connection, asset, record, fingerprints):
     if "~$" in asset["title"] and (asset["byte_size"] or 0) < 1024:
         return "excluded_temporary", None, [], None
-    if encoded is None:
+    if record.get("path"):
+        raw = Path(record["path"]).read_bytes()
+    elif record.get("base64"):
+        raw = base64.b64decode(record["base64"], validate=True)
+    else:
         return "pending", None, [], "Download did not return file bytes"
-    raw = base64.b64decode(encoded, validate=True)
     if asset["byte_size"] is not None and len(raw) != asset["byte_size"]:
         return "pending", None, [], "Downloaded byte count differs from inventory"
     if not raw:
@@ -161,7 +164,7 @@ def run(database, records):
                 counts["already_handled"] += 1
                 continue
             try:
-                status, checksum, chunks, detail = ingest(connection, asset, record.get("base64"), fingerprints)
+                status, checksum, chunks, detail = ingest(connection, asset, record, fingerprints)
             except (ValueError, OSError, RuntimeError, BadZipFile, etree.XMLSyntaxError,
                     subprocess.SubprocessError, binascii.Error) as exc:
                 status, checksum, chunks, detail = "pending", None, [], type(exc).__name__
