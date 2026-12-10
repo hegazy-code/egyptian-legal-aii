@@ -85,6 +85,13 @@ def document_pages(raw, mime):
         ]
         yield None, "\n".join(paragraphs).strip(), "docx_text"
     elif mime == "application/msword":
+        if raw.lstrip().startswith(b"{\\rtf"):
+            result = subprocess.run(
+                ["pandoc", "--from=rtf", "--to=plain"],
+                input=raw, capture_output=True, check=True, timeout=60,
+            )
+            yield None, result.stdout.decode("utf-8").strip(), "rtf_text"
+            return
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "source.doc"
             path.write_bytes(raw)
