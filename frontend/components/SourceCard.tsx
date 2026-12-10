@@ -1,8 +1,9 @@
 import type { SourceCitation } from "@/types";
 
-const STATUS_LABEL: Record<SourceCitation["status"], string> = {
+const STATUS_LABEL: Partial<Record<SourceCitation["status"], string>> = {
   current: "سارٍ حالياً",
   historical: "تاريخي / ملغى",
+  verified: "مصدر مراجع",
 };
 
 const BASIS_LABEL: Record<NonNullable<SourceCitation["basis"]>, string> = {
@@ -27,6 +28,7 @@ export default function SourceCard({ source }: { source: SourceCitation }) {
             </span>
           ) : null}
         </div>
+        {STATUS_LABEL[source.status] && (
         <span
           className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
             isCurrent
@@ -36,6 +38,7 @@ export default function SourceCard({ source }: { source: SourceCitation }) {
         >
           {STATUS_LABEL[source.status]}
         </span>
+        )}
       </div>
 
       {source.excerpt ? (

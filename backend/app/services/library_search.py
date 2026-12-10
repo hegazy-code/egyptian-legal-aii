@@ -66,6 +66,12 @@ def search_verified_library(
 
         )
     )
+    numbers = re.findall(r"(?:قانون|رقم)\s+([0-9]+)\s+لسن[هة]\s+([0-9]{4})\b", query)
+    if numbers:
+        reviewed = reviewed.filter(or_(*(
+            title.ilike(f"% {number} لسنة {year}%") for number, year in numbers
+        )))
+
     reference = re.search(r"(?:المادة|مادة)\s*([0-9]+)\b", query)
     matches = []
     if reference and re.search(r"المدني|مدني|131\s+لسنة\s+1948", query):

@@ -8,23 +8,18 @@ function Label({ n, children }: { n: string; children: ReactNode }) {
   return <p className="mb-3 text-sm font-semibold text-seal">{n} · {children}</p>;
 }
 
-function badge(c: Cite) {
-  const num = c.articleNumber ?? "";
-  if (num.startsWith("~")) return { text: "رقم غير مؤكَّد — راجع المصدر", cls: "border-[#8A6410] text-[#8A6410]" };
-  if (/unverif/i.test(c.status ?? "")) return { text: "غير موثّق من قاعدة النصوص — تحقق منه", cls: "border-[#8A6410] text-[#8A6410]" };
-  if (/verif/i.test(c.status ?? "")) return { text: "نص موثّق", cls: "border-verified text-verified" };
-  return null;
+function hasSource(c: Cite) {
+  return c.basis === "reviewed_library" && c.status === "verified" &&
+    Boolean(c.sourceUrl?.startsWith("https://")) && !String(c.articleNumber ?? "").startsWith("~");
 }
 
 function Citation({ c }: { c: Cite }) {
-  const b = badge(c);
   return (
     <div className="border-r-4 border-seal bg-paper-deep px-7 py-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
         <span className="text-sm font-semibold text-seal">
           {c.lawName}{c.articleNumber ? ` — مادة ${String(c.articleNumber).replace(/^~/, "")}` : ""}
         </span>
-        {b && <span className={`border px-2.5 py-0.5 text-xs font-semibold ${b.cls}`}>{b.text}</span>}
       </div>
       {c.excerpt && <p className="font-legal text-2xl leading-[2]">{c.excerpt}</p>}
       {c.sourceUrl && (
@@ -38,6 +33,8 @@ function Citation({ c }: { c: Cite }) {
 
 export default function ChatMessage({ turn, pending }: { turn: ChatTurn; pending?: boolean }) {
   const { question, answer, error } = turn;
+  const legalTexts = answer?.relevantLegalTexts.filter(hasSource) ?? [];
+  const sources = answer?.answerSources.filter(hasSource) ?? [];
 
   return (
     <article className="space-y-8">
@@ -68,19 +65,14 @@ export default function ChatMessage({ turn, pending }: { turn: ChatTurn; pending
             </section>
           )}
 
-          <section>
-            <Label n="٢">النص الذي نستند إليه</Label>
-            {answer.relevantLegalTexts.length > 0 ? (
+          {legalTexts.length > 0 && (
+            <section>
+              <Label n="٢">النص الذي نستند إليه</Label>
               <div className="space-y-4">
-                {answer.relevantLegalTexts.map((c, i) => <Citation key={c.id ?? i} c={c} />)}
+                {legalTexts.map((c, i) => <Citation key={c.id ?? i} c={c} />)}
               </div>
-            ) : (
-              <div className="border-[1.5px] border-ink bg-white px-6 py-5">
-                <p className="font-semibold">لم نجد مادة في قاعدة النصوص تنطبق مباشرة على سؤالك.</p>
-                <p className="mt-1 text-[#3A4450]">ما يلي مبني على المعرفة العامة بالقانون المصري وليس على نص موثّق من قاعدتنا — تحقق منه قبل أي إجراء.</p>
-              </div>
-            )}
-          </section>
+            </section>
+          )}
 
           {answer.explanation && (
             <section>
@@ -114,19 +106,15 @@ export default function ChatMessage({ turn, pending }: { turn: ChatTurn; pending
             </section>
           )}
 
-          {answer.answerSources.length > 0 && (
+          {sources.length > 0 && (
             <section>
               <Label n="٥">مصادر الإجابة</Label>
               <ul className="space-y-1 text-sm">
-                {answer.answerSources.map((s, i) => (
+                {sources.map((s, i) => (
                   <li key={s.id ?? i}>
-                    {s.sourceUrl ? (
-                      <a href={s.sourceUrl} target="_blank" rel="noreferrer" className="text-seal underline">
-                        {s.lawName}{s.articleNumber ? ` — مادة ${String(s.articleNumber).replace(/^~/, "")}` : ""}
-                      </a>
-                    ) : (
-                      <span>{s.lawName}{s.articleNumber ? ` — مادة ${String(s.articleNumber).replace(/^~/, "")}` : ""}</span>
-                    )}
+                    <a href={s.sourceUrl ?? undefined} target="_blank" rel="noreferrer" className="text-seal underline">
+                      {s.lawName}{s.articleNumber ? ` — مادة ${s.articleNumber}` : ""}
+                    </a>
                     {s.basis === "reviewed_library" && s.excerpt && (
                       <p className="mt-1 text-sm text-muted">{s.excerpt}</p>
                     )}
