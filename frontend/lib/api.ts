@@ -80,6 +80,7 @@ export type LibraryExcerpt = {
   title: string;
   text: string;
   source_url: string;
+  category: string;
   page_start: number | null;
 };
 
