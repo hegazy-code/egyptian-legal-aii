@@ -14,6 +14,7 @@ from app.models.system import AnswerCitation
 from app.models.users import Conversation, Message
 from app.rag import answer_builder
 from app.rag.engine import GeminiUnavailableError, generate_answer
+from app.rag.practical_answers import grounded_practical_answer
 from app.repositories.user_repository import ConversationRepository
 from app.schemas.legal import SearchResultItem
 from app.search.hybrid import hybrid_search
@@ -96,6 +97,9 @@ class ChatService:
                 "legalDomain": "قانون مدني",
                 "explanation": "\n\n".join(item["text"] for item in excerpts),
             }
+        elif practical := grounded_practical_answer(question, excerpts):
+            answer_dict, excerpts = practical
+            search_results = []
         else:
             analysis = {}
             history = self._get_history(chat_id)
@@ -130,34 +134,6 @@ class ChatService:
                         if excerpts else "محتاجين نحدد تفاصيل الواقعة عشان نوصل للنص اللي ينطبق عليها."
                     ),
                 )
-
-                normalized = simple_normalize(question)
-                fixed_lease = any(
-                    item["source_url"] == "https://www.eta.gov.eg/sites/default/files/2024-10/law-131-1948.pdf"
-                    and "المادتان 147 و598" in item["title"]
-                    for item in excerpts
-                )
-                if fixed_lease and re.search(r"يطرد|طرد|اخلاء|فسخ", normalized) and re.search(
-                    r"قبل.*(?:العقد|المدة)|العقد.*(?:لسه|ما خلص)", normalized
-                ):
-                    excerpts = [item for item in excerpts if item["article_number"] in (None, "598")]
-                    answer_dict.update(
-                        legalDomain="قانون مدني — إيجار",
-                        preliminaryApplication=(
-                            "لو عقدك محدد المدة وخاضع للقانون المدني، فطلب المالك وحده لا ينهيه قبل الموعد. "
-                            "راجع سبب طلب الإخلاء وأي بند للفسخ ينطبق على الواقعة."
-                        ),
-                        missingInformation=[
-                            "إمتى اتكتب العقد وإمتى تنتهي مدته؟",
-                            "هل المالك قال سبب الإخلاء أو بعت إنذار؟",
-                            "هل فيه خلاف على دفع الأجرة أو التزام مكتوب في العقد؟",
-                        ],
-                        possibleProcedures=[
-                            "راجع نسخة العقد وحدد تاريخ انتهائه وبنود الفسخ أو الإنهاء المبكر.",
-                            "اجمع إيصالات الأجرة والرسائل وأي إنذار وصلك عشان تقدر تثبت الوقائع.",
-                            "لو وصلك إنذار أو ورقة من المحكمة، اعرضها مع العقد والإيصالات على محامٍ عشان يحدد الرد والإجراء المناسب للورقة.",
-                        ],
-                    )
 
         # Keep the statute text visible even if the model is unavailable.
         verified_texts = []
