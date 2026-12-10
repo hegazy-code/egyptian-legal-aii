@@ -136,3 +136,39 @@ def test_model_reference_without_source_is_not_marked_verified():
     assert answer["relevantLegalTexts"] == []
     assert answer["preliminaryApplication"] == "يمكن تقديم الطلب."
     assert answer["possibleProcedures"] == []
+
+
+def test_grounded_practical_questions_return_steps_without_gemini(client, monkeypatch):
+    from app.services import chat_service
+
+    examples = (
+        (
+            "صاحب الشقة عايز يطردني قبل ما العقد يخلص",
+            "المادتان 147 و598",
+            "https://www.eta.gov.eg/sites/default/files/2024-10/law-131-1948.pdf",
+            None,
+        ),
+        (
+            "اترفدت من الشغل من غير ما أعرف السبب، أعمل إيه؟",
+            "المادة 148",
+            "https://portal.eta.gov.eg/sites/default/files/2026-03/law.no_.14.of_.2025.pdf#page=63",
+            "148",
+        ),
+    )
+
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("The supported practical scenario must skip Gemini")
+
+    monkeypatch.setattr(chat_service, "generate_answer", unexpected_call)
+
+    for question, title, url, number in examples:
+        source = {
+            "id": "curated-source", "title": title, "source_url": url, "article_number": number,
+            "category": "legislation", "page_start": 63 if number else None, "text": "نص مراجع",
+        }
+        monkeypatch.setattr(chat_service, "search_verified_library", lambda *args, **kwargs: [source])
+        result = client.post("/chat", json={"question": question})
+        assert result.status_code == 200
+        answer = result.json()["answer"]
+        assert len(answer["possibleProcedures"]) == 3
+        assert answer["answerSources"][0]["sourceUrl"] == url
