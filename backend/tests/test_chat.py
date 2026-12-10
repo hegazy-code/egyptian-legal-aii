@@ -164,11 +164,16 @@ def test_grounded_practical_questions_return_steps_without_gemini(client, monkey
     for question, title, url, number in examples:
         source = {
             "id": "curated-source", "title": title, "source_url": url, "article_number": number,
-            "category": "legislation", "page_start": 63 if number else None, "text": "نص مراجع",
+            "category": "legislation", "page_start": 63 if number else None,
+            "text": "نص مراجع طويل. " * 60, "extraction_method": "reviewed_transcription",
         }
         monkeypatch.setattr(chat_service, "search_verified_library", lambda *args, **kwargs: [source])
         result = client.post("/chat", json={"question": question})
         assert result.status_code == 200
         answer = result.json()["answer"]
         assert len(answer["possibleProcedures"]) == 3
+        assert all("\n" in step for step in answer["possibleProcedures"])
+        assert "\n\n" in answer["explanation"]
         assert answer["answerSources"][0]["sourceUrl"] == url
+        assert answer["relevantLegalTexts"][0]["excerpt"] == source["text"]
+        assert answer["relevantLegalTexts"][0]["textType"] == "transcription"

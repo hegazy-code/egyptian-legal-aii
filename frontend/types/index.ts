@@ -33,6 +33,7 @@ export interface SourceCitation {
   status: SourceStatus;
   /** Short quoted/summarized excerpt of the text, if available. */
   excerpt?: string;
+  textType?: "transcription" | "summary" | "excerpt";
   /** Link to the source document, if available. */
   sourceUrl?: string;
   basis?: AnswerBasis;

@@ -100,6 +100,13 @@ class ChatService:
         elif practical := grounded_practical_answer(question, excerpts):
             answer_dict, excerpts = practical
             search_results = []
+            if answer_dict["legalDomain"] == "قانون مدني — إيجار":
+                try:
+                    with self.db.begin_nested():
+                        article = search_verified_library(self.db, "نص المادة 147 من القانون المدني", limit=1)
+                    excerpts += [item for item in article if item["article_number"] == "147"]
+                except SQLAlchemyError:
+                    logger.warning("Civil Code Article 147 lookup unavailable", exc_info=True)
         else:
             analysis = {}
             history = self._get_history(chat_id)
@@ -110,7 +117,7 @@ class ChatService:
                 reviewed_library_context = "\n\n".join(
                     f"العنوان: {item['title']} | المصدر: {item['source_url'] or 'غير متاح'} "
                     f"| الصفحة: {item['page_start'] or 'غير محددة'} "
-                    f"| النوع: {item['category']}\nالنص: {item['text'][:1200]}"
+                    f"| النوع: {item['category']}\nالمحتوى: {item['text'][:2000]}"
                     for item in excerpts
                 )
 
@@ -150,11 +157,14 @@ class ChatService:
                     "basis": "reviewed_library",
                     "sourceUrl": item["source_url"],
                     "articleNumber": item["article_number"],
-                    "excerpt": item["text"][:600],
+                    "excerpt": item["text"],
+                    "textType": {
+                        "reviewed_transcription": "transcription",
+                        "reviewed_summary": "summary",
+                    }.get(item.get("extraction_method"), "excerpt"),
                 }
                 sources.append(citation)
-                if item["article_number"]:
-                    verified_texts.append(citation)
+                verified_texts.append(citation)
 
         answer_dict["relevantLegalTexts"] = verified_texts
 

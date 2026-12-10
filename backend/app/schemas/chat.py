@@ -17,6 +17,7 @@ class SourceCitation(BaseModel):
     status: str = "current"
     excerpt: Optional[str] = None
     sourceUrl: Optional[str] = None
+    textType: Optional[str] = None
     basis: Optional[str] = None
 
 
