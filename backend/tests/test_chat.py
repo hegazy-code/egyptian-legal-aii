@@ -136,3 +136,42 @@ def test_model_reference_without_source_is_not_marked_verified():
     }, [article])
     assert answer["relevantLegalTexts"][0]["status"] == "unverified"
     assert answer["relevantLegalTexts"][0]["sourceUrl"] is None
+
+
+def test_chat_sends_only_publishable_library_context_to_gemini(client, monkeypatch):
+    from app.database import SessionLocal
+    from app.models.library_catalog import LibraryAsset, LibraryTextChunk
+    from app.services import chat_service
+
+    with SessionLocal.begin() as db:
+        for marker, rights, verified in (
+            ("PUBLISHABLE_SNIPPET", "cleared", True),
+            ("RESTRICTED_SNIPPET", "unknown", True),
+            ("RAW_SNIPPET", "cleared", False),
+        ):
+            asset = LibraryAsset(
+                provider="google_drive", external_file_id=marker,
+                title="قانون العمل رقم 14 لسنة 2025",
+                source_url=f"https://example.org/{marker}.pdf", category="legislation",
+                review_status="verified" if verified else "unverified", rights_status=rights,
+            )
+            db.add(asset)
+            db.flush()
+            db.add(LibraryTextChunk(
+                asset_id=asset.id, chunk_index=0, page_start=5,
+                text=f"أحكام قانون العمل {marker}", verified=verified,
+            ))
+
+    def generate(*args, reviewed_library_context, **kwargs):
+        assert "PUBLISHABLE_SNIPPET" in reviewed_library_context
+        assert "الصفحة: 5" in reviewed_library_context
+        assert "RESTRICTED_SNIPPET" not in reviewed_library_context
+        assert "RAW_SNIPPET" not in reviewed_library_context
+        return '{"explanation":"تم اختبار سياق الاسترجاع"}'
+
+    monkeypatch.setattr(chat_service, "generate_answer", generate)
+    response = client.post("/chat", json={"question": "إمتى يسري قانون العمل رقم 14 لسنة 2025؟"})
+    assert response.status_code == 200, response.text
+    assert "PUBLISHABLE_SNIPPET.pdf" in response.text
+    assert "RESTRICTED_SNIPPET" not in response.text
+    assert "RAW_SNIPPET" not in response.text
