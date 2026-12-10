@@ -1,5 +1,6 @@
 "use client";
 
+import LibrarySearch from "@/components/LibrarySearch";
 import { useEffect, useMemo, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -149,6 +150,8 @@ export default function LawsPage() {
         <h1 className="font-legal text-5xl font-bold leading-[1.25]">القوانين المصرية</h1>
         <p className="mt-3 text-lg text-[#3A4450]">اختر القانون لتصفّح مواده كاملة، مع شرح مبسّط ومثال عملي لكل مادة.</p>
       </div>
+
+      <LibrarySearch section="laws" />
 
       {!laws && <p className="text-muted">جاري التحميل...</p>}
       {laws && laws.length === 0 && <p className="text-muted">تعذّر تحميل القوانين. تأكد أن الخادم يعمل.</p>}

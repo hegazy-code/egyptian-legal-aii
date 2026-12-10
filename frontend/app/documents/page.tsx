@@ -1,6 +1,10 @@
-import ComingSoon from "@/components/ComingSoon";
+import LibrarySearch from "@/components/LibrarySearch";
 
-// TODO(backend): needs auth + a document storage/API layer -- not built yet.
 export default function DocumentsPage() {
-  return <ComingSoon title="المستندات" note="رفع وإدارة المستندات سيتوفر بعد بناء نظام تخزين المستندات." />;
+  return (
+    <main dir="rtl" className="mx-auto max-w-4xl px-6 py-12 text-ink">
+      <h1 className="font-legal text-4xl font-bold">المستندات</h1>
+      <LibrarySearch section="documents" />
+    </main>
+  );
 }

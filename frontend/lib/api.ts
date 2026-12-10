@@ -72,3 +72,17 @@ export async function postChat(request: ChatRequest): Promise<ChatResponse> {
     body: JSON.stringify(request),
   });
 }
+
+export type LibrarySection = "laws" | "cases" | "real-world" | "documents";
+
+export type LibraryExcerpt = {
+  id: string;
+  title: string;
+  text: string;
+  source_url: string;
+  page_start: number | null;
+};
+
+export function searchLibrary(section: LibrarySection, q: string) {
+  return apiFetch<LibraryExcerpt[]>(`/library/search?${new URLSearchParams({ section, q })}`);
+}

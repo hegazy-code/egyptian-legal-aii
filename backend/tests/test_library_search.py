@@ -69,3 +69,39 @@ def test_reviewed_amendment_import_is_idempotent_and_matches_arabic_question():
         assert results[0]["page_start"] is None
         assert results[0]["source_url"].startswith("https://www.alamiria.com/")
         assert search_verified_library(db, "كيف أحسب نفقة الطفل؟") == []
+
+
+def test_library_endpoint_returns_only_publishable_sources_for_the_section(client):
+    from app.database import SessionLocal
+
+    with SessionLocal.begin() as db:
+        for file_id, category, rights in (
+            ("section-law", "legislation", "cleared"),
+            ("section-judgment", "judgment", "cleared"),
+            ("section-template", "template", "cleared"),
+            ("section-restricted", "judgment", "unknown"),
+        ):
+            asset = LibraryAsset(
+                provider="google_drive", external_file_id=file_id, title=file_id,
+                category=category, source_url="https://example.com/source.pdf",
+                review_status="verified", rights_status=rights,
+            )
+            db.add(asset)
+            db.flush()
+            db.add(LibraryTextChunk(
+                asset_id=asset.id, chunk_index=0, verified=True,
+                text="اختبار الفهرس المشترك", page_start=7,
+            ))
+
+    for section, expected in (
+        ("laws", {"section-law"}),
+        ("cases", {"section-judgment"}),
+        ("real-world", {"section-law", "section-judgment"}),
+        ("documents", {"section-template"}),
+    ):
+        response = client.get("/library/search", params={"section": section, "q": "الفهرس المشترك"})
+        assert response.status_code == 200
+        matches = response.json()
+        assert {item["title"] for item in matches} == expected
+        assert all(item["page_start"] == 7 for item in matches)
+    assert client.get("/library/search", params={"section": "unknown", "q": "الفهرس"}).status_code == 422
