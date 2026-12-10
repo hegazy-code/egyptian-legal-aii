@@ -66,7 +66,7 @@ export default function LibrarySearch({ section }: { section: LibrarySection }) 
               <a href={item.page_start && !item.source_url.includes("#")
                 ? `${item.source_url}#page=${item.page_start}` : item.source_url}
                 target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-semibold text-seal underline">
-                المصدر الأصلي{item.page_start ? ` · صفحة ${item.page_start}` : ""}
+                {item.category === "template" ? "الأساس القانوني للنموذج" : "المصدر الأصلي"}{item.page_start ? ` · صفحة ${item.page_start}` : ""}
               </a>
             </li>
           ))}
