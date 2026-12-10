@@ -72,6 +72,26 @@ def document_pages(raw, mime):
                 yield page.number + 1, scanned or native, "ocr" if scanned else "ocr_pending"
     elif mime.startswith("image/"):
         yield 1, ocr(raw), "ocr"
+    elif mime == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+        from pptx import Presentation
+
+        presentation = Presentation(io.BytesIO(raw))
+        for index, slide in enumerate(presentation.slides, start=1):
+            paragraphs = ["".join(p.xpath(".//a:t/text()")) for p in slide._element.xpath(".//a:p")]
+            yield index, "\n".join(filter(None, paragraphs)), "pptx_text"
+    elif mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+        from openpyxl import load_workbook
+
+        workbook = load_workbook(io.BytesIO(raw), read_only=True)
+        try:
+            for sheet in workbook.worksheets:
+                rows = ["\t".join("" if cell is None else str(cell) for cell in row).rstrip("\t")
+                        for row in sheet.iter_rows(values_only=True)]
+                text = "\n".join(filter(None, rows))
+                if text:
+                    yield None, f"{sheet.title}\n{text}", "xlsx_text"
+        finally:
+            workbook.close()
     elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
         document = Document(io.BytesIO(raw))
         parts = [document.part]
