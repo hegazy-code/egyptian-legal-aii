@@ -1,3 +1,4 @@
+import LibrarySearch from "@/components/LibrarySearch";
 import Link from "next/link";
 import caseRecords from "../../data/appeal-cases.json";
 
@@ -89,6 +90,7 @@ export default function CasesPage() {
           </article>)}
         </div>
       </section>}
+      <LibrarySearch section="cases" />
       <nav className="mt-8 flex flex-wrap gap-4" aria-label="أقسام ذات صلة">
         <Link href="/real-world" className="border border-seal px-5 py-3 font-semibold text-seal hover:bg-paper-deep">القانون على أرض الواقع: قصص القضايا الحقيقية ←</Link>
         <Link href="/cases/archive" className="border border-sand px-5 py-3 font-semibold text-muted hover:bg-white">الأرشيف السابق: أحكام وقضايا عامة ←</Link>

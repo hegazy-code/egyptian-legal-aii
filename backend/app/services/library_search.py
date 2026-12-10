@@ -1,4 +1,4 @@
-"""Retrieve reviewed library excerpts and their source pages for Ask."""
+"""Retrieve publishable excerpts and source pages from the shared catalog."""
 import re
 
 from sqlalchemy import and_, case, func, or_
@@ -12,9 +12,17 @@ _STOP_WORDS = {
     "لسنه", "كيف", "متى", "ماذا", "يمكن", "بخصوص",
 }
 _PRIMARY_CATEGORIES = ("legislation", "judgment", "appeal", "reconsideration")
+LIBRARY_SECTIONS = {
+    "laws": ("legislation",),
+    "cases": ("judgment", "appeal", "reconsideration"),
+    "real-world": ("judgment", "appeal", "reconsideration", "legislation"),
+    "documents": ("template", "procedure"),
+}
 
 
-def search_verified_library(db: Session, query: str, limit: int = 10) -> list[dict]:
+def search_verified_library(
+    db: Session, query: str, limit: int = 10, *, categories: tuple[str, ...] = _PRIMARY_CATEGORIES,
+) -> list[dict]:
     query = simple_normalize(query[:2000])
     if re.search(r"شقة|شقه|مسكن|ايجار", query) and re.search(r"يطرد|طرد|اخلاء|يخليني|فسخ|ينهي", query):
         query = "ايجار اخلاء " + query
@@ -43,7 +51,7 @@ def search_verified_library(db: Session, query: str, limit: int = 10) -> list[di
         db.query(LibraryTextChunk, LibraryAsset)
         .join(LibraryAsset, LibraryTextChunk.asset_id == LibraryAsset.id)
         .filter(
-            LibraryAsset.category.in_(_PRIMARY_CATEGORIES),
+            LibraryAsset.category.in_(categories),
             LibraryAsset.review_status == "verified",
             LibraryAsset.rights_status == "cleared",
             LibraryTextChunk.verified.is_(True),

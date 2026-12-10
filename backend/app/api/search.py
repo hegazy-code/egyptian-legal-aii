@@ -1,8 +1,8 @@
 """POST /search, GET /laws, GET /laws/{id}, GET /articles/{id}."""
 import time
-from typing import List
+from typing import List, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -10,8 +10,22 @@ from app.models.system import SearchLog
 from app.repositories.legal_repository import LegalRepository
 from app.schemas.legal import ArticleRead, LawDetailRead, LawRead, SearchRequest, SearchResponse
 from app.search.hybrid import hybrid_search
+from app.services.library_search import LIBRARY_SECTIONS, search_verified_library
 
 router = APIRouter(tags=["search"])
+
+
+@router.get("/library/search")
+def search_library(
+    section: Literal["laws", "cases", "real-world", "documents"],
+    q: str = Query(min_length=1, max_length=500),
+    db: Session = Depends(get_db),
+):
+    matches = search_verified_library(db, q, limit=6, categories=LIBRARY_SECTIONS[section])
+    return [
+        {**match, "text": match["text"][:2400] + "…" if len(match["text"]) > 2400 else match["text"]}
+        for match in matches[:6]
+    ]
 
 
 @router.post("/search", response_model=SearchResponse)

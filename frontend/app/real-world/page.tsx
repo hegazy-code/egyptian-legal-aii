@@ -1,4 +1,5 @@
 "use client";
+import LibrarySearch from "@/components/LibrarySearch";
 import { useMemo, useState } from "react";
 import { realWorldStories } from "./stories";
 
@@ -21,6 +22,7 @@ export default function RealWorldPage(){
  const filtered=useMemo(()=>realWorldStories.filter(s=>(s.title+" "+s.subtitle+" "+s.era).includes(q.trim())),[q]);
  return <div dir="rtl" className="min-h-screen bg-paper text-ink"><div className="mx-auto max-w-5xl px-6 py-10 md:py-14">
  <header className="border-b-[1.5px] border-ink pb-7"><p className="text-sm font-semibold text-seal">حجازي للتقنية القانونية · حكايات من المحاكم المصرية</p><h1 className="mt-3 font-legal text-4xl font-bold md:text-5xl">القانون على أرض الواقع</h1><p className="mt-3 max-w-3xl text-lg leading-9 text-muted">قصص قضائية موثقة من بداية الواقعة إلى آخر حكم منشور. قسم مستقل عن مكتبة الأحكام، بنفس هوية الموقع الهادئة وخط العناوين العربي.</p></header>
+ {!item && <LibrarySearch section="real-world" />}
  {item?<article className="mt-8"><button onClick={()=>setId(null)} className="font-semibold text-seal hover:underline">→ رجوع لكل القصص</button><p className="mt-7 text-sm text-muted">{item.era} · ملف رقم {item.id}</p><h2 className="mt-2 font-legal text-4xl font-bold leading-relaxed">{item.title}: {item.subtitle}</h2>
  <section className="mt-8 border border-sand bg-white p-6"><h3 className="font-legal text-2xl font-bold">التسلسل الزمني للقضية</h3><p className="mt-2 text-sm text-muted">التواريخ والأحكام المنشورة؛ أي مرحلة غير مثبتة لا نضيفها.</p><ol className="mt-6 border-r-2 border-sand pr-6">{(timeline[item.id]||[]).map((e,i)=><li key={i} className="relative mb-6 last:mb-0"><span className="absolute -right-[31px] top-2 h-3 w-3 rounded-full bg-seal"/><p className="text-sm font-bold text-seal">{e.date}</p><h4 className="mt-1 font-legal text-xl font-bold">{e.event}</h4><p className="mt-1 leading-8 text-muted">{e.detail}</p></li>)}</ol></section>
  <div className="mt-9 space-y-8">{item.chapters.map((c,i)=><section key={c.heading} className={i===4?"border-r-4 border-seal bg-paper-deep p-6":"border-b border-sand pb-8"}><p className="text-sm font-semibold text-seal">الفصل {i+1}</p><h3 className="mt-2 font-legal text-2xl font-bold">{c.heading}</h3><p className="mt-4 whitespace-pre-line text-lg leading-[2.15]">{c.body}</p></section>)}</div>
