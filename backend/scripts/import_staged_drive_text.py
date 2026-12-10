@@ -10,7 +10,7 @@ from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
 from app.database import SessionLocal
 from app.models.library_catalog import LibraryAsset, LibraryTextChunk
@@ -33,44 +33,57 @@ def import_drive_text(source, target):
         asset.external_file_id: asset
         for asset in target.scalars(select(LibraryAsset).filter_by(provider="google_drive"))
     }
-    chunks_by_asset = defaultdict(list)
-    for chunk in source.execute(
-        """SELECT c.* FROM library_text_chunks c JOIN library_assets a ON a.id = c.asset_id
-           WHERE a.provider = 'google_drive' ORDER BY c.asset_id, c.chunk_index"""
-    ):
-        chunks_by_asset[chunk["asset_id"]].append(chunk)
-    existing_chunks = {
-        (chunk.asset_id, chunk.chunk_index): chunk
-        for chunk in target.scalars(
-            select(LibraryTextChunk).join(LibraryAsset)
-            .where(LibraryAsset.provider == "google_drive")
-        )
-    }
     added_assets = added_chunks = 0
-    for row in assets:
-        asset = existing.get(row["external_file_id"])
-        staged_chunks = chunks_by_asset[row["id"]]
-        if asset is None:
-            asset = LibraryAsset(
-                provider="google_drive", review_status="unverified", rights_status="unknown",
-                **{field: row[field] for field in ASSET_FIELDS},
-            )
-            target.add(asset)
-            added_assets += 1
-            if staged_chunks:
-                target.flush()
-        elif staged_chunks and asset.sha256 and row["sha256"] and asset.sha256 != row["sha256"]:
-            raise ValueError(f"Different file revision for Drive ID {row['external_file_id']}")
+    while rows := assets.fetchmany(100):
+        mapped_assets = {}
+        for row in rows:
+            asset = existing.get(row["external_file_id"])
+            if asset is None:
+                asset = LibraryAsset(
+                    provider="google_drive", review_status="unverified", rights_status="unknown",
+                    **{field: row[field] for field in ASSET_FIELDS},
+                )
+                target.add(asset)
+                added_assets += 1
+            elif asset.sha256 and row["sha256"] and asset.sha256 != row["sha256"]:
+                raise ValueError(f"Different file revision for Drive ID {row['external_file_id']}")
+            elif asset.review_status == "unverified" and asset.extraction_status == "pending":
+                asset.sha256 = row["sha256"] or asset.sha256
+                asset.extraction_status = row["extraction_status"]
+            mapped_assets[row["id"]] = asset
+        target.flush()
+
+        source_ids = list(mapped_assets)
+        existing_ids = [
+            asset.id for asset in mapped_assets.values() if asset.external_file_id in existing
+        ]
+        existing_chunks = defaultdict(dict)
+        if existing_ids:
+            for chunk in target.scalars(
+                select(LibraryTextChunk).where(LibraryTextChunk.asset_id.in_(existing_ids))
+            ):
+                existing_chunks[chunk.asset_id][chunk.chunk_index] = chunk
+        placeholders = ",".join("?" for _ in source_ids)
+        staged_chunks = source.execute(
+            f"SELECT * FROM library_text_chunks WHERE asset_id IN ({placeholders})",
+            source_ids,
+        )
+        new_chunks = []
         for staged in staged_chunks:
-            previous = existing_chunks.get((asset.id, staged["chunk_index"]))
+            asset = mapped_assets[staged["asset_id"]]
+            previous = existing_chunks[asset.id].get(staged["chunk_index"])
             fields = {field: staged[field] for field in CHUNK_FIELDS}
             if previous is not None:
                 if any(getattr(previous, field) != value for field, value in fields.items()):
-                    raise ValueError(f"Conflicting text for Drive ID {row['external_file_id']}")
+                    raise ValueError(f"Conflicting text for Drive ID {asset.external_file_id}")
                 continue
-            target.add(LibraryTextChunk(asset_id=asset.id, verified=False, **fields))
+            new_chunks.append({"asset_id": asset.id, "verified": False, **fields})
             added_chunks += 1
-    target.flush()
+            if len(new_chunks) == 250:
+                target.execute(insert(LibraryTextChunk), new_chunks)
+                new_chunks.clear()
+        if new_chunks:
+            target.execute(insert(LibraryTextChunk), new_chunks)
     return added_assets, added_chunks
 
 
